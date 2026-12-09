@@ -1,0 +1,59 @@
+name = "cloud-mail"
+workers_dev = true
+main = "src/index.js"
+compatibility_date = "2025-06-04"
+keep_vars = true
+
+[observability]
+enabled = true
+
+[[routes]]
+pattern = "mail.example.com"
+custom_domain = true
+
+[[d1_databases]]
+binding = "db"
+database_name = "cloud-mail"
+database_id = "YOUR_D1_DATABASE_ID"  # wrangler d1 create cloud-mail 后把返回的 id 填这里
+
+[[kv_namespaces]]
+binding = "kv"
+id = "YOUR_KV_NAMESPACE_ID"  # wrangler kv namespace create cloud-mail 后把返回的 id 填这里
+
+#[[r2_buckets]]
+#binding = "r2"			# R2 binding name; do not change
+#bucket_name = ""		# R2 bucket name
+
+#[[send_email]]
+#name = "email"			# Cloudflare Email Sending; used first if configured (needs Workers Paid)
+
+[[send_email]]
+name = "forward"		# Forward in-app mail to other verified addresses; not limited to one address
+
+[ai]
+binding = "ai"
+
+[assets]
+binding = "assets"		# Assets binding name; do not change
+directory = "./dist"	# Built Vue assets directory, default dist
+not_found_handling = "single-page-application"
+run_worker_first = [ "/api/*", "/oss/*", "/static/*", "/attachments/*", "/proxy", "/realtime", "/code/*" ]
+
+[triggers]
+crons = ["0 * * * *"]	# Hourly cron; resetDaySendCount only runs at UTC 0
+
+# NOTE (free-plan adaptation, 2026-12-09): Durable Objects removed — they need
+# Workers Paid. Realtime push is disabled; mail appears on refresh.
+# [[durable_objects.bindings]] / [[migrations]] removed.
+
+[vars]
+#ai_model = ""			# AI model; defaults to @cf/meta/llama-3.1-8b-instruct-fast
+#analysis_cache = false			# Enable analytics cache
+#orm_log = false			# SQL logging
+domain = ["example.com"]
+admin = "admin@example.com"
+#password = ""				# 首次初始化用的管理员密码；初始化完成后删掉此行并重新部署（密码只保存在你自己的密码管理器里）
+jwt_secret = "CHANGE_ME_GENERATE_A_RANDOM_64_HEX_STRING"  # 生成方法：openssl rand -hex 32（64 位十六进制随机串），部署前务必替换
+
+[build]
+command = "pnpm --prefix ../mail-vue install && pnpm --prefix ../mail-vue run build"

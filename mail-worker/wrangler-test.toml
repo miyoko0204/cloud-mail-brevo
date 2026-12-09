@@ -1,0 +1,58 @@
+name = "test-mail"
+main = "src/index.js"
+compatibility_date = "2025-06-04"
+keep_vars = true
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "db"			# D1 binding name; do not change
+database_name = "test-email"		# D1 database name
+database_id = "YOUR_TEST_D1_DATABASE_ID"
+
+[[kv_namespaces]]
+binding = "kv"			# KV binding name; do not change
+id = "YOUR_TEST_KV_NAMESPACE_ID"
+
+#(optional)
+#[[r2_buckets]]
+#binding = "r2"			# R2 binding name; do not change
+#bucket_name = "test-email"		# R2 bucket name
+
+[[send_email]]
+name = "forward"		# Forward in-app mail to other verified addresses; not limited to one address
+
+[ai]
+binding = "ai"
+
+[assets]
+binding = "assets"		# Assets binding name; do not change
+directory = "./dist"	# Built Vue assets directory, default dist
+not_found_handling = "single-page-application"
+# Only these paths invoke the Worker; /assets/ and other frontend files are served directly
+run_worker_first = [ "/api/*", "/oss/*", "/static/*", "/attachments/*", "/proxy", "/realtime" ]
+
+[triggers]
+crons = ["0 * * * *"]	# Hourly cron; resetDaySendCount only runs at UTC 0
+
+[[durable_objects.bindings]]
+name = "ws"
+class_name = "MailHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MailHub"]
+
+
+[vars]
+ai_model = ""			# AI model; defaults to @cf/meta/llama-3.1-8b-instruct-fast
+analysis_cache = false			# Enable analytics cache
+orm_log = false			# SQL logging
+domain = ["example.com"]				# Mail domains; multiple allowed, e.g. ["example1.com","example2.com"]
+admin = "admin@example.com"				# Admin email, e.g. admin@example.com
+password = ""					# Admin password; used on init if the admin user does not exist
+jwt_secret = "CHANGE_ME_GENERATE_A_RANDOM_64_HEX_STRING"  # 生成方法：openssl rand -hex 32（64 位十六进制随机串），部署前务必替换
+
+[build]
+command = "pnpm --prefix ../mail-vue install && pnpm --prefix ../mail-vue run build"
