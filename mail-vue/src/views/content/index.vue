@@ -236,7 +236,15 @@ function openForward() {
 }
 
 function toMessage(message) {
-  return  message ? JSON.parse(message).message : '';
+  if (!message) return '';
+  try {
+    const parsed = JSON.parse(message);
+    return parsed?.message || message;
+  } catch {
+    // Brevo webhook 存的是纯文本退信原因（如 "554 5.7.1 rejected by rspamd filter"），不是 JSON；
+    // 直接 JSON.parse 会抛错导致整个详情页渲染失败、空白。解析失败就原样显示。
+    return message;
+  }
 }
 
 function formatImage(content) {
