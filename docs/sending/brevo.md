@@ -1,0 +1,74 @@
+# Brevo 发信配置
+
+Brevo 免费版每天 300 封，不用信用卡。关键优势：**域名在 Brevo 里验证通过后，
+即使是免费公共后缀域名也能发信**（Resend 会直接拒绝这类域名）。
+
+不接发信服务也能收信，但站外发信会报错
+`Email sending service is not configured`。
+
+## 1. 注册 Brevo 账号并创建 API key
+
+1. 到 [brevo.com](https://www.brevo.com) 注册账号（邮箱注册即可），选免费套餐。
+2. 邮箱验证通过后，进 Transactional → Settings → API Keys（或 Settings →
+   API Keys），新建一个 key：
+   - 名字如 `cloud-mail`；
+   - 权限选 Restricted，**只有 Transactional email 设为 All**，其余全部 None
+     （发送只需要 Transactional All；这个 key 没有 Senders、Webhooks、
+     Account 等权限，拿它调 `GET /v3/account` 会返回 403，这是正常的，
+     不要拿它当健康检查）；
+   - 有效期按需设置；另外注意 Brevo 有“90 天未使用即失效”的规则。
+3. key 只在创建页显示一次，立即保存到密码管理器。
+
+（截图待补：Brevo API Keys 新建页、权限设置）
+
+## 2. 在 Brevo 里添加并验证域名
+
+1. Brevo 面板 Senders → Domains → Add a domain，填你的域名（如 `example.com`），
+   选 Individual DNS records → Manual（不要设品牌子域名也可以发信）。
+2. Brevo 会给出 4 条 DNS 记录，到 Cloudflare 的 DNS 里逐条添加
+   （以下值都是占位写法，照你自己面板上显示的填）：
+
+   | 类型 | 名称 | 值 |
+   |---|---|---|
+   | TXT | `@` | `brevo-code:<你的 brevo-code>` |
+   | CNAME | `brevo1._domainkey` | `b1.<你的域名（点换成短横线）>.dkim.brevo.com` |
+   | CNAME | `brevo2._domainkey` | `b2.<你的域名（点换成短横线）>.dkim.brevo.com` |
+   | TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com` |
+
+   注意：
+   - `brevo-code` 的 TXT 和现有的 SPF TXT 可以共存于同一个 `@` 名称下；
+     **不要为了 Brevo 另起一条 SPF 记录**——如需改 SPF，必须合并进现有
+     的那一条 TXT。Brevo 共享 IP 下认证不需要另加 SPF include。
+   - Brevo 给出的就是上面 4 条，没有 MX 项（收信仍走 Cloudflare Email Routing）。
+3. 回 Brevo 面板点 **Verify records**，4 条全绿后点 **Authenticate domain**，
+   域名列表显示 Authenticated 即完成。Brevo 提示服务商侧完整认证可能需要
+   几小时到 48 小时，刚验证完发信偶尔会延迟，属正常。
+
+（截图待补：Brevo 域名列表 Authenticated 状态、Cloudflare DNS 记录）
+
+## 3. 把 key 填进网页邮箱
+
+网页邮箱 → 系统设置 → 找到 **Brevo Token** 一行 → 添加：域名选你的发件域名，
+粘贴 API key。key 在设置接口里只回显前 12 位 + `******`，不会明文返回。
+
+（截图待补：系统设置里的 Brevo Token 添加弹窗）
+
+填完后发一封测试邮件：从 `admin@example.com` 发到你自己的 Gmail。
+成功时返回 200，Brevo 会返回一个 `messageId`（形如
+`<...@smtp-relay.mailin.fr>`），它会被存进邮件记录，用于后面的回执匹配。
+
+## 4. 发信优先级
+
+同一个 Worker 里发信按这个顺序选通道（按发件域名逐个判断）：
+
+1. 站内直投（收件人也是本站域名）
+2. Cloudflare Email Sending（需 Workers Paid，配了才走）
+3. Resend（该域名配了 Resend key 才走）
+4. **Brevo（该域名配了 Brevo key 才走）**
+
+都没配且收件人是外站时，发信会报错 `Email sending service is not configured`。
+
+> 为什么不用 Resend：Resend 不接受免费公共后缀域名（如 `dpdns.org`、
+> `.qd.je`、`.indevs.in`、`github.io`、`vercel.app` 等），报错类似
+> “We don't allow free public domains”。域名在 Brevo 验证通过后即可发信，
+> 所以本仓库实际在用的是 Brevo。
