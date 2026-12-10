@@ -74,3 +74,19 @@ Brevo 免费版每天 300 封，不用信用卡。关键优势：**域名在 Bre
 > `.qd.je`、`.indevs.in`、`github.io`、`vercel.app` 等），报错类似
 > “We don't allow free public domains”。域名在 Brevo 验证通过后即可发信，
 > 所以本仓库实际在用的是 Brevo。
+
+## 5. 多域名：每个后缀都要单独认证并录入 key
+
+发件是按发件人域名逐个查 key 的，一个域名配好了，另一个域名不会跟着通：
+
+1. 每个域名都要在 Brevo 里单独做一次第 2 节的域名认证（4 条 DNS 记录，
+   每条记录的值是该域名自己的，照各自面板上显示的填，不要照抄另一个域名的）。
+2. 每个域名都要在网页邮箱设置里单独录入一次 Brevo Token（第 3 节）：
+   域名选该域名，粘贴 key。**同一个 Brevo API key 可以复用于多个域名**
+   （key 的权限是账号级的 Transactional All），也可以每个域名各建一个 key。
+3. 发件时按发件人域名取对应的 key；某个域名没录 key 时，用它发信会报错
+   `Email sending service is not configured`，其他域名的发件不受影响。
+4. 收件与发件互不依赖：只配好 Email Routing 就能收信，发信必须另做上面两步。
+
+验证：第二个域名按上面两步配好后，从该后缀发往 Gmail 的测试邮件状态翻为
+已送达，Gmail 侧收到，内容一致；Gmail 回信到该后缀邮箱也到达，双向均通。

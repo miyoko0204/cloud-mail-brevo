@@ -6,6 +6,12 @@
 
 ---
 
+## v1.9 — 2026-12-10：第二个域名发件接通
+
+- 提交：`（本次提交，见下）`
+- 新域名在 Brevo 单独做域名认证（4 条 DNS 记录，见 [Brevo 发信](../sending/brevo.md)第 5 节），并在网页邮箱设置里录入该域名的 Brevo key（同一个 Brevo API key 可复用于多个域名）；发件按发件人域名查 key，未配 key 的域名发信报错 `Email sending service is not configured`。
+- 验证：从新后缀发往 Gmail 的测试邮件状态翻为已送达，Gmail 侧收到，内容一致；Gmail 回信到新后缀邮箱也到达，双向均通。测试邮箱已删干净，数据库核对无残留。
+
 ## v1.8 — 2026-12-10：接入第二个邮箱域名
 
 - 提交：`f58e3f1`（`docs: second domain setup (multi-domain vars note + CHANGELOG v1.8)`）
