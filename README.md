@@ -190,6 +190,8 @@ Brevo 免费版每天 300 封，不用信用卡。关键优势：**域名在 Bre
    - 有效期按需设置；另外注意 Brevo 有“90 天未使用即失效”的规则。
 3. key 只在创建页显示一次，立即保存到密码管理器。
 
+![Brevo API Keys 列表：名为 cloud-mail 的 key，Restricted 权限、仅 Transactional All，状态 Active（示例截图，域名与 key 已打码）](docs/assets/brevo-api-keys.png)
+
 
 ### 2. 在 Brevo 里添加并验证域名
 
@@ -214,12 +216,18 @@ Brevo 免费版每天 300 封，不用信用卡。关键优势：**域名在 Bre
    域名列表显示 Authenticated 即完成。Brevo 提示服务商侧完整认证可能需要
    几小时到 48 小时，刚验证完发信偶尔会延迟，属正常。
 
+![Brevo 域名列表：域名显示 Authenticated（示例截图，域名已打码）](docs/assets/brevo-domain-auth.png)
+
+![Cloudflare DNS 记录列表：Brevo 验证用的 brevo-code TXT、两条 DKIM CNAME 与 DMARC TXT（示例截图，域名与验证值已打码）](docs/assets/cloudflare-dns.png)
+
 
 
 ### 3. 把 key 填进网页邮箱
 
 网页邮箱 → 系统设置 → 找到 **Brevo Token** 一行 → 添加：域名选你的发件域名，
 粘贴 API key。key 在设置接口里只回显前 12 位 + `******`，不会明文返回。
+
+![系统设置里的 Brevo Token 列表：已添加的域名与对应的 Token（示例截图，域名与 Token 已打码）](docs/assets/webmail-brevo-settings.png)
 
 
 填完后发一封测试邮件：从 `admin@example.com` 发到你自己的 Gmail。
@@ -268,6 +276,8 @@ transactional webhook（名字如 `cloud-mail delivery receipts`）：
 - 不要开批量推送（batched 保持关闭；代码同时兼容单个事件和批量数组，
   但单条更直观）
 
+![Brevo Webhooks 列表：名为 cloud-mail delivery receipts 的 transactional webhook，状态 Active（示例截图）](docs/assets/brevo-webhook.png)
+
 
 ### 3. 事件映射
 
@@ -292,6 +302,8 @@ transactional webhook（名字如 `cloud-mail delivery receipts`）：
    变成“已送达”。
 2. 再往一个不存在的地址发一封（如 `no-such-user-xyz@example.com`），
    状态应变成“退信”。
+
+![网页邮箱已发送列表：状态图标区分已送达与退信（示例截图，邮箱地址已打码）](docs/assets/webmail-sent-list.png)
 
 
 ## 验证码直达链接

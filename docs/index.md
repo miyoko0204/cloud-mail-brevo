@@ -51,6 +51,6 @@
 
 - 本教程里的 `example.com`、`mail.example.com`、`admin@example.com` 都是占位符，
   实际部署时换成你自己的域名和邮箱。
-- 需要截图的地方标了“（截图待补）”，文字步骤本身是完整的。
+- Brevo 发信、回执 webhook、DNS 记录等 6 张截图已配好（截图里的域名与密钥片段已打码）；其余需要截图的地方标了“（截图待补）”，文字步骤本身是完整的。
 - 本仓库基于上游 [maillab/cloud-mail](https://github.com/maillab/cloud-mail)，
   教程只写本仓库（Brevo 版）实际跑通的做法。

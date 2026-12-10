@@ -63,6 +63,8 @@ openssl rand -hex 32
 3. 添加 Catch-All 规则：动作选“发送到 Worker”，目标选 `cloud-mail`，并启用。
    之后发到 `任意名字@example.com` 的邮件都会进你的邮箱。
 
+![Cloudflare DNS 记录列表示例：Email Routing 自动加的 MX 记录与 Brevo 验证用的 TXT/CNAME 记录在同一列表里（示例截图，域名与验证值已打码）](../assets/cloudflare-dns.png)
+
 （截图待补：Email Routing 启用、Catch-All 规则）
 
 ## 初始化数据库

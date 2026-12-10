@@ -29,7 +29,7 @@ transactional webhook（名字如 `cloud-mail delivery receipts`）：
 - 不要开批量推送（batched 保持关闭；代码同时兼容单个事件和批量数组，
   但单条更直观）
 
-（截图待补：Brevo webhook 新建页、事件订阅列表）
+![Brevo Webhooks 列表：名为 cloud-mail delivery receipts 的 transactional webhook，状态 Active（示例截图）](../assets/brevo-webhook.png)
 
 > 注意：用来发信的那把 Restricted key 没有 Webhooks 权限，
 > 不要尝试用 API 建 webhook——走面板。
@@ -57,6 +57,8 @@ transactional webhook（名字如 `cloud-mail delivery receipts`）：
    变成“已送达”。
 2. 再往一个不存在的地址发一封（如 `no-such-user-xyz@example.com`），
    状态应变成“退信”。
+
+![网页邮箱已发送列表：状态图标区分已送达与退信（示例截图，邮箱地址已打码）](../assets/webmail-sent-list.png)
 
 > 注意：在 webhook 接入之前发出的邮件，状态不会自动翻。
 > 比如某封邮件是接 webhook 之前发的，它会一直停在“已发送”，
