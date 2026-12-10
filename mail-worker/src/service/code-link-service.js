@@ -37,6 +37,27 @@ const codeLinkService = {
 		return { email, link: `${origin}/code/${encodeURIComponent(email)}?token=${token}` };
 	},
 
+	// Admin-only: list existing links (mailbox + link) so the settings dialog
+	// can show them without regenerating. Only mailboxes that still exist
+	// as accounts are returned; tokens are never exposed for other users
+	// because the whole endpoint is admin-only (see below).
+	async listLinks(c) {
+		const user = userContext.getUser(c);
+		if (!user || user.email !== c.env.admin) {
+			throw new BizError(t('unauthorized'), 403);
+		}
+		const origin = new URL(c.req.url).origin;
+		const rows = await c.env.db.prepare(
+			`SELECT cl.mailbox AS mailbox, cl.token AS token FROM code_link cl
+			 JOIN account a ON a.email = cl.mailbox COLLATE NOCASE
+			 WHERE a.is_del = 0 ORDER BY cl.mailbox`
+		).all();
+		return (rows.results || []).map(r => ({
+			email: r.mailbox,
+			link: `${origin}/code/${encodeURIComponent(r.mailbox)}?token=${r.token}`,
+		}));
+	},
+
 	// Public (token-gated): render the latest verification code for a mailbox.
 	async handlePublicPage(env, url) {
 		const mailbox = decodeURIComponent(url.pathname.slice('/code/'.length)).trim().toLowerCase();

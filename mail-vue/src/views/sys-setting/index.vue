@@ -806,6 +806,47 @@ Authorization: &lt;secret&gt;</pre>
             </template>
           </el-table-column>
         </el-table>
+        <el-divider content-position="left">{{ $t('batchCodeLinkTitle') }}</el-divider>
+        <el-input v-model="batchEmails" type="textarea" :rows="4"
+                  :placeholder="$t('batchEmailsPlaceholder')"/>
+        <div style="margin: 10px 0; display: flex; gap: 8px; flex-wrap: wrap">
+          <el-button type="primary" size="small" :loading="batchRunning" @click="runBatchCodeLinks">
+            {{ $t('batchRun') }}
+          </el-button>
+          <el-button size="small" :disabled="!batchSuccessCount" @click="exportBatchCsv">
+            {{ $t('batchExportCsv') }}
+          </el-button>
+          <el-button size="small" :disabled="!batchSuccessCount" @click="copyAllBatchLinks">
+            {{ $t('batchCopyAll') }}
+          </el-button>
+        </div>
+        <el-table v-if="batchResults.length" :data="batchResults" size="small" max-height="220">
+          <el-table-column property="email" :label="$t('tabEmailAddress')" min-width="180"
+                           :show-overflow-tooltip="true"/>
+          <el-table-column :label="$t('batchStatus')" width="110">
+            <template #default="props">
+              <span v-if="props.row.status === 'failed'" style="color: #f56c6c">{{
+                  props.row.error || $t('batchFailed')
+                }}</span>
+              <span v-else style="color: #67c23a">{{
+                  props.row.status === 'exists' ? $t('batchExists') : $t('batchCreated')
+                }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column :label="$t('codeLink')" min-width="200">
+            <template #default="props">
+              <span v-if="props.row.link" class="code-link-text">{{ props.row.link }}</span>
+              <span v-else style="color: #999">—</span>
+            </template>
+          </el-table-column>
+          <el-table-column width="70" fixed="right">
+            <template #default="props">
+              <el-button v-if="props.row.link" size="small" @click="copyCodeLink(props.row.link)">
+                {{ $t('copy') }}
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
         <template #footer>
           <span style="color: #999; font-size: 12px">{{ $t('codeLinkWarn') }}</span>
         </template>
@@ -1005,8 +1046,8 @@ Authorization: &lt;secret&gt;</pre>
 <script setup>
 import {computed, defineOptions, nextTick, reactive, ref} from "vue";
 import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet} from "@/request/setting.js";
-import {createCodeLink} from "@/request/code-link.js";
-import {accountList} from "@/request/account.js";
+import {createCodeLink, listCodeLinks} from "@/request/code-link.js";
+import {accountAdd, accountList} from "@/request/account.js";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import {useUserStore} from "@/store/user.js";
@@ -1054,6 +1095,10 @@ const showBrevoList = ref(false)
 const codeLinkShow = ref(false)
 const codeLinkLoading = ref(false)
 const codeLinkRows = reactive([])
+const batchEmails = ref('')
+const batchResults = reactive([])
+const batchRunning = ref(false)
+const batchSuccessCount = computed(() => batchResults.filter(r => r.link).length)
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
 const {settings: setting} = storeToRefs(settingStore);
@@ -1781,6 +1826,21 @@ async function loadCodeLinkMailboxes() {
     }
     codeLinkRows.length = 0
     rows.forEach(a => codeLinkRows.push({email: a.email, link: '', generating: false}))
+    // Show links that already exist, so reopening the dialog does not
+    // force a regenerate. If the list call fails, rows stay link-less
+    // and generating still works.
+    try {
+      const links = await listCodeLinks()
+      const map = {}
+      ;(links || []).forEach(item => {
+        if (item && item.email) map[String(item.email).toLowerCase()] = item.link
+      })
+      codeLinkRows.forEach(row => {
+        const link = map[row.email.toLowerCase()]
+        if (link) row.link = link
+      })
+    } catch (e) {
+    }
   } finally {
     codeLinkLoading.value = false
   }
@@ -1828,6 +1888,99 @@ async function copyCodeLink(link) {
       type: 'error',
       plain: true,
     })
+  }
+}
+
+async function runBatchCodeLinks() {
+  if (batchRunning.value) return
+  const rawLines = batchEmails.value.split('\n').map(s => s.trim()).filter(Boolean)
+  if (!rawLines.length) {
+    ElMessage({message: t('batchEmpty'), type: 'warning', plain: true})
+    return
+  }
+  const domain = (settingStore.domainList && settingStore.domainList[0]) || ''
+  const seen = new Set()
+  const emails = []
+  const skipped = []
+  for (const line of rawLines) {
+    let email = line.toLowerCase()
+    if (!email.includes('@')) {
+      if (!domain) {
+        skipped.push({email: line, link: '', status: 'failed', error: t('batchNoDomain')})
+        continue
+      }
+      email = `${email}@${domain}`
+    }
+    if (seen.has(email)) continue
+    seen.add(email)
+    emails.push(email)
+  }
+  batchRunning.value = true
+  batchResults.length = 0
+  batchResults.push(...skipped)
+  let ok = 0
+  let fail = skipped.length
+  for (const email of emails) {
+    // A failed row must not stop the batch: each row is handled on its own.
+    let status = 'created'
+    try {
+      await accountAdd(email)
+    } catch (e) {
+      const msg = (e && (e.message || e.msg)) || ''
+      if (/已被注册|already registered/i.test(msg)) {
+        status = 'exists'
+      } else {
+        batchResults.push({email, link: '', status: 'failed', error: msg || t('batchFailed')})
+        fail++
+        continue
+      }
+    }
+    try {
+      const data = await createCodeLink(email)
+      batchResults.push({email, link: data.link, status})
+      ok++
+    } catch (e) {
+      const msg = (e && (e.message || e.msg)) || ''
+      batchResults.push({email, link: '', status: 'failed', error: msg || t('batchFailed')})
+      fail++
+    }
+  }
+  batchRunning.value = false
+  ElMessage({message: t('batchDone', {ok, fail}), type: fail ? 'warning' : 'success', plain: true})
+  // Refresh the mailbox table so the new mailboxes show their links.
+  loadCodeLinkMailboxes()
+}
+
+function exportBatchCsv() {
+  const rows = batchResults.filter(r => r.link)
+  if (!rows.length) return
+  const header = `${t('tabEmailAddress')},${t('codeLink')}`
+  const lines = rows.map(r => `"${r.email.replace(/"/g, '""')}","${r.link.replace(/"/g, '""')}"`)
+  const csv = '\uFEFF' + [header, ...lines].join('\r\n')
+  const blob = new Blob([csv], {type: 'text/csv;charset=utf-8'})
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  const now = new Date()
+  const pad = n => String(n).padStart(2, '0')
+  a.href = url
+  a.download = `code-links-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.csv`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+  ElMessage({message: t('batchExported', {count: rows.length}), type: 'success', plain: true})
+}
+
+async function copyAllBatchLinks() {
+  const rows = batchResults.filter(r => r.link)
+  if (!rows.length) return
+  const text = rows.map(r => `${r.email} ${r.link}`).join('\n')
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage({message: t('batchCopied'), type: 'success', plain: true})
+  } catch (err) {
+    console.error('复制失败:', err)
+    ElMessage({message: t('copyFailMsg'), type: 'error', plain: true})
   }
 }
 

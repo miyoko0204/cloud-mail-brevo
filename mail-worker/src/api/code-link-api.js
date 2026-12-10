@@ -8,3 +8,10 @@ app.post('/code-link', async (c) => {
 	const link = await codeLinkService.createLink(c, await c.req.json());
 	return c.json(result.ok(link));
 });
+
+// Admin-only: list existing links (mailbox + link) so the settings dialog
+// can show them without regenerating. No token is minted here.
+app.get('/code-link/list', async (c) => {
+	const list = await codeLinkService.listLinks(c);
+	return c.json(result.ok(list));
+});
