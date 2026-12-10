@@ -10,6 +10,7 @@
 
 ## 📚 教程文档
 
+想 5 分钟看完整个流程，看 [简洁版安装指南](docs/quickstart.md)。
 想一步一步跟着搭，看 [docs/index.md](docs/index.md)（部署、Brevo 发信、
 回执 webhook、回收站、验证码直达链接、常见问题都在里面）。
 
