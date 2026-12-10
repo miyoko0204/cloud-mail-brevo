@@ -428,6 +428,21 @@
             </div>
           </div>
 
+          <!-- Verification code direct link Card -->
+          <div class="settings-card">
+            <div class="card-title">{{ $t('codeLinkTitle') }}</div>
+            <div class="card-content">
+              <div class="setting-item">
+                <div><span>{{ $t('codeLinkDesc') }}</span></div>
+                <div class="forward">
+                  <el-button class="opt-button" size="small" type="primary" @click="openCodeLink">
+                    <Icon icon="fluent:settings-48-regular" width="18" height="18"/>
+                  </el-button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- OAuth Login Card -->
           <div class="settings-card">
             <div class="card-title">{{ $t('oauthLogin') }}</div>
@@ -768,6 +783,33 @@ Authorization: &lt;secret&gt;</pre>
                            :show-overflow-tooltip="true"/>
         </el-table>
       </el-dialog>
+      <el-dialog class="code-link-table" v-model="codeLinkShow" :title="$t('codeLinkTitle')" width="680">
+        <el-table :data="codeLinkRows" v-loading="codeLinkLoading"
+                  element-loading-background="transparent" :empty-text="codeLinkLoading ? '' : null">
+          <el-table-column property="email" :label="$t('tabEmailAddress')" min-width="200"
+                           :show-overflow-tooltip="true"/>
+          <el-table-column :label="$t('codeLink')" min-width="240">
+            <template #default="props">
+              <span v-if="props.row.link" class="code-link-text">{{ props.row.link }}</span>
+              <span v-else style="color: #999">—</span>
+            </template>
+          </el-table-column>
+          <el-table-column width="190" fixed="right">
+            <template #default="props">
+              <el-button size="small" type="primary" :loading="props.row.generating"
+                         @click="generateCodeLink(props.row)">
+                {{ props.row.link ? $t('regenerate') : $t('generate') }}
+              </el-button>
+              <el-button size="small" v-if="props.row.link" @click="copyCodeLink(props.row.link)">
+                {{ $t('copy') }}
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <template #footer>
+          <span style="color: #999; font-size: 12px">{{ $t('codeLinkWarn') }}</span>
+        </template>
+      </el-dialog>
       <el-dialog v-model="regVerifyCountShow" :title="$t('rulesVerifyTitle',{count: regVerifyCount})"
                  @closed="regVerifyCount = setting.regVerifyCount">
         <form @submit.prevent>
@@ -963,6 +1005,8 @@ Authorization: &lt;secret&gt;</pre>
 <script setup>
 import {computed, defineOptions, nextTick, reactive, ref} from "vue";
 import {deleteBackground, setBackground, setBlackList, settingQuery, settingSet} from "@/request/setting.js";
+import {createCodeLink} from "@/request/code-link.js";
+import {accountList} from "@/request/account.js";
 import {useSettingStore} from "@/store/setting.js";
 import {useUiStore} from "@/store/ui.js";
 import {useUserStore} from "@/store/user.js";
@@ -1007,6 +1051,9 @@ const forwardRulesShow = ref(false)
 const emailPrefixShow = ref(false)
 const showResendList = ref(false)
 const showBrevoList = ref(false)
+const codeLinkShow = ref(false)
+const codeLinkLoading = ref(false)
+const codeLinkRows = reactive([])
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
 const {settings: setting} = storeToRefs(settingStore);
@@ -1712,6 +1759,78 @@ function openBrevoList() {
   showBrevoList.value = true
 }
 
+function openCodeLink() {
+  codeLinkShow.value = true
+  loadCodeLinkMailboxes()
+}
+
+async function loadCodeLinkMailboxes() {
+  if (codeLinkLoading.value) return
+  codeLinkLoading.value = true
+  try {
+    const rows = []
+    let accountId = 0
+    let lastSort = null
+    while (true) {
+      const list = await accountList(accountId, 50, lastSort)
+      if (!list || list.length === 0) break
+      rows.push(...list)
+      if (list.length < 50) break
+      accountId = list.at(-1).accountId
+      lastSort = list.at(-1).sort
+    }
+    codeLinkRows.length = 0
+    rows.forEach(a => codeLinkRows.push({email: a.email, link: '', generating: false}))
+  } finally {
+    codeLinkLoading.value = false
+  }
+}
+
+async function generateCodeLink(row) {
+  if (row.generating) return
+  if (row.link) {
+    try {
+      await ElMessageBox.confirm(t('codeLinkRegenConfirm'), {
+        confirmButtonText: t('confirm'),
+        cancelButtonText: t('cancel'),
+        type: 'warning'
+      })
+    } catch {
+      return
+    }
+  }
+  row.generating = true
+  try {
+    const data = await createCodeLink(row.email)
+    row.link = data.link
+    ElMessage({
+      message: t('codeLinkGenerated'),
+      type: 'success',
+      plain: true,
+    })
+  } finally {
+    row.generating = false
+  }
+}
+
+async function copyCodeLink(link) {
+  try {
+    await navigator.clipboard.writeText(link);
+    ElMessage({
+      message: t('copySuccessMsg'),
+      type: 'success',
+      plain: true,
+    })
+  } catch (err) {
+    console.error('复制失败:', err);
+    ElMessage({
+      message: t('copyFailMsg'),
+      type: 'error',
+      plain: true,
+    })
+  }
+}
+
 function openBlackListForm() {
   blackFormShow.value = true
 }
@@ -2064,6 +2183,21 @@ function editSetting(settingForm, refreshStatus = true) {
     margin-right: 20px !important;
     margin-left: 20px !important;
   }
+}
+
+:deep(.code-link-table.el-dialog) {
+  min-height: 300px;
+  width: 680px !important;
+  @media (max-width: 720px) {
+    width: calc(100% - 40px) !important;
+    margin-right: 20px !important;
+    margin-left: 20px !important;
+  }
+}
+
+.code-link-text {
+  word-break: break-all;
+  font-size: 12px;
 }
 
 :deep(.notice-popup.el-dialog) {
