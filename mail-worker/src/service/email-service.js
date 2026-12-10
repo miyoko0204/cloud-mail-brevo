@@ -42,11 +42,15 @@ const emailService = {
 			timeSort,
 			allReceive,
 			full,
+			del,
 			text,
 			searchType,
 			startDate,
 			endDate,
 		} = params;
+
+		// del=1 查回收站（逻辑删除的邮件）；type=2 不按收/发过滤（回收站两者都要）。
+		const showDeleted = Number(del) === 1;
 
 		size = Number(size);
 		type = Number(type);
@@ -90,6 +94,7 @@ const emailService = {
 			allReceive,
 			emailId,
 			timeSort,
+			del: showDeleted,
 			text,
 			searchType,
 			startDate,
@@ -101,6 +106,7 @@ const emailService = {
 			type,
 			allReceive,
 			withCursor: false,
+			del: showDeleted,
 			text,
 			searchType,
 			startDate,
@@ -222,6 +228,7 @@ const emailService = {
 		emailId,
 		timeSort,
 		withCursor = true,
+		del = false,
 		text,
 		searchType,
 		startDate,
@@ -229,10 +236,12 @@ const emailService = {
 	}) {
 		const conditions = [
 			eq(email.userId, userId),
-			eq(email.type, type),
-			eq(email.isDel, isDel.NORMAL),
+			eq(email.isDel, del ? isDel.DELETE : isDel.NORMAL),
 			eq(account.isDel, isDel.NORMAL),
 		];
+		if (type === 0 || type === 1) {
+			conditions.push(eq(email.type, type));
+		}
 		if (!allReceive) {
 			conditions.push(eq(email.accountId, accountId));
 		}
@@ -369,6 +378,44 @@ const emailService = {
 			.run();
 	},
 
+	// 回收站恢复：把逻辑删除的邮件放回原邮箱（收件箱/已发送按原 type 归属）。
+	async restore(c, params, userId) {
+		const { emailIds } = params;
+		const emailIdList = String(emailIds || '').split(',').map(Number).filter(Boolean);
+
+		if (!emailIdList.length) {
+			return;
+		}
+
+		await orm(c).update(email).set({ isDel: isDel.NORMAL }).where(
+			and(
+				eq(email.userId, userId),
+				eq(email.isDel, isDel.DELETE),
+				inArray(email.emailId, emailIdList)))
+			.run();
+	},
+
+	// 回收站彻底删除：仅限用户在回收站里明确点的邮件，归属校验后物理删除。
+	async permanentDelete(c, params, userId) {
+		const { emailIds } = params;
+		const emailIdList = String(emailIds || '').split(',').map(Number).filter(Boolean);
+
+		if (!emailIdList.length) {
+			return;
+		}
+
+		const owned = await orm(c).select({ emailId: email.emailId }).from(email)
+			.where(and(
+				eq(email.userId, userId),
+				eq(email.isDel, isDel.DELETE),
+				inArray(email.emailId, emailIdList)))
+			.all();
+		const ownedIds = owned.map(row => row.emailId);
+		if (ownedIds.length) {
+			await this.physicsDelete(c, { emailIds: ownedIds.join(',') });
+		}
+	},
+
 	receive(c, params, cidAttList, r2domain) {
 		params.content = this.imgReplace(params.content, cidAttList, r2domain)
 		return orm(c).insert(email).values({ ...params }).returning().get();
@@ -414,6 +461,10 @@ const emailService = {
 			subject, //邮件标题
 			attachments = [] //附件
 		} = params;
+
+		// 幂等键：复用于同一次发送的重试；缺省/非法时保持老行为（不查缓存）。
+		const idempotencyKey = typeof params.idempotencyKey === 'string'
+			&& /^[A-Za-z0-9\-_]{1,128}$/.test(params.idempotencyKey) ? params.idempotencyKey : '';
 
 		ccEmail = this.normalizeAddressList(ccEmail);
 		bccEmail = this.normalizeAddressList(bccEmail);
@@ -570,6 +621,18 @@ const emailService = {
 			}
 		};
 
+		// 幂等重放：同一 key 已成功发过，直接返回上次的结果，不再调发信渠道。
+		if (idempotencyKey) {
+			try {
+				const cached = await c.env.kv.get(kvConst.SEND_IDEMPOTENCY + idempotencyKey);
+				if (cached) {
+					return JSON.parse(cached);
+				}
+			} catch (e) {
+				console.error('idempotency lookup failed', e);
+			}
+		}
+
 		// 全部站内收件人走本地投递；存在站外收件人时优先 CF，其次 Resend，最后 Brevo。
 		let deliveries;
 		if (allInternal) {
@@ -595,20 +658,31 @@ const emailService = {
 			emailResults.push(...delivery.emails);
 		}
 
+		let result;
 		if (!separate) {
 			if (sendError) throw new BizError(sendError);
-			return emailResults;
+			result = emailResults;
+		} else {
+			// 分开发送只返回尚未完成的收件人，供前端保留并重试。
+			const sentRecipients = emailResults.flatMap(item =>
+				JSON.parse(item.recipient).map(recipient => recipient.address)
+			);
+			result = {
+				emails: emailResults,
+				failedRecipients: sendParams.receiveEmail.filter(address => !sentRecipients.includes(address)),
+				error: sendError
+			};
 		}
 
-		// 分开发送只返回尚未完成的收件人，供前端保留并重试。
-		const sentRecipients = emailResults.flatMap(item =>
-			JSON.parse(item.recipient).map(recipient => recipient.address)
-		);
-		return {
-			emails: emailResults,
-			failedRecipients: sendParams.receiveEmail.filter(address => !sentRecipients.includes(address)),
-			error: sendError
-		};
+		// 只有整批都成功才缓存：分开发送有失败时不缓存，重试只发失败的收件人，不会重发已成功的。
+		if (idempotencyKey && !sendError) {
+			try {
+				await c.env.kv.put(kvConst.SEND_IDEMPOTENCY + idempotencyKey, JSON.stringify(result), { expirationTtl: 60 * 60 * 24 });
+			} catch (e) {
+				console.error('idempotency store failed', e);
+			}
+		}
+		return result;
 	},
 
 	// 站内发送：普通发送共用一条发件记录，分开发送则每人一条，再写入站内收件箱。

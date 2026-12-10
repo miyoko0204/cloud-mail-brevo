@@ -237,6 +237,8 @@ const form = reactive({
   emailId: 0,
   attachments: [],
   draftId: null,
+  // 幂等键：一次撰写对应一个 key；同一次发送的重试复用它，后端凭它去重
+  idempotencyKey: '',
 })
 
 const selectRecipientList = ref([])
@@ -502,6 +504,11 @@ async function sendEmail() {
     customClass: 'message-bottom'
   })
 
+  // 草稿打开不走 resetForm，key 可能为空；这里补一个，之后同一次发送的重试都复用它
+  if (!form.idempotencyKey) {
+    form.idempotencyKey = newIdempotencyKey()
+  }
+
   sending = true
 
   show.value = false
@@ -584,6 +591,13 @@ function addRecipientRecord() {
   writerStore.sendRecipientRecord = writerStore.sendRecipientRecord.slice(0, 500);
 }
 
+function newIdempotencyKey() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID()
+  }
+  return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10)
+}
+
 function resetForm() {
   form.receiveEmail = []
   form.ccEmail = []
@@ -597,6 +611,8 @@ function resetForm() {
   form.sendType = ''
   form.emailId = 0
   form.draftId = null
+  // 每次打开撰写都换新 key；发送失败/部分失败时不经过 resetForm，key 保留供重试复用
+  form.idempotencyKey = newIdempotencyKey()
   backReply.content = ''
   backReply.subject = ''
   backReply.receiveEmail = []

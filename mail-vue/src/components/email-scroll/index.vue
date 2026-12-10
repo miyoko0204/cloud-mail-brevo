@@ -220,6 +220,14 @@
               </div>
             </template>
           </el-dropdown-item>
+          <el-dropdown-item v-if="props.type === 'trash'" @click="props.restoreEmail?.([rightClickEmail.emailId])">
+            <template #default>
+              <div class="right-dropdown-item">
+                <Icon icon="mdi:restore" width="19" height="19" />
+                <span>{{t('restore')}}</span>
+              </div>
+            </template>
+          </el-dropdown-item>
           <el-dropdown-item @click="rightDelete(rightClickEmail.emailId)">
             <template #default>
               <div class="right-dropdown-item">
@@ -252,6 +260,11 @@ const props = defineProps({
   getEmailList: Function,
   emailDelete: Function,
   emailRead: Function,
+  restoreEmail: Function,
+  deleteConfirm: {
+    type: String,
+    default: ''
+  },
   starAdd: Function,
   starCancel: Function,
   cancelSuccess: Function,
@@ -359,6 +372,7 @@ defineExpose({
   addItem,
   handleList,
   emailList,
+  getSelectedMailsIds,
   firstLoad,
   latestEmail,
   noLoading,
@@ -625,6 +639,25 @@ function localRead(emailIds) {
 
 function rightDelete(emailId) {
 
+  // 回收站里的右键删除是彻底删除，同样要先确认
+  if (props.type === 'trash') {
+    ElMessageBox.confirm(t(props.deleteConfirm || 'delOneEmailConfirm'), {
+      confirmButtonText: t('confirm'),
+      cancelButtonText: t('cancel'),
+      type: 'warning'
+    }).then(() => {
+      props.emailDelete([emailId]).then(() => {
+        ElMessage({
+          message: t('delSuccessMsg'),
+          type: 'success',
+          plain: true
+        })
+        emailStore.deleteIds = [emailId];
+      })
+    })
+    return;
+  }
+
   if (props.type === 'all-email') {
     ElMessageBox.confirm(t('delOneEmailConfirm'), {
       confirmButtonText: t('confirm'),
@@ -675,7 +708,7 @@ async function copyCode(code) {
 }
 
 function handleDelete() {
-  ElMessageBox.confirm(t('delEmailsConfirm'), {
+  ElMessageBox.confirm(t(props.deleteConfirm || 'delEmailsConfirm'), {
     confirmButtonText: t('confirm'),
     cancelButtonText: t('cancel'),
     type: 'warning'
