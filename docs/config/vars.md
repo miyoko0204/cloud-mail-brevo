@@ -6,7 +6,9 @@
 
 | 变量 | 必填 | 说明 |
 |---|---|---|
-| `domain` | ✅ | 邮箱域名数组，如 `["example.com"]`，可多个 |
+| `domain` | ✅ | 邮箱域名数组，如 `["example.com"]`，可多个，如 `["example.com", "mail.example.org"]`；顺序即下拉框顺序，第一个是默认后缀 |
+
+> 多域名注意：只改 `domain` 数组不够——每个新域名都要在 Cloudflare 单独配好收件（启用 Email Routing、MX 记录、`catch-all` 规则指向 `cloud-mail` Worker，见下）；只写用户名时默认用第一个域名。发件按发件人域名查 key，每个域名要在 Brevo 单独做域名认证并在网页邮箱设置里录入该域名的 key，否则从该域名发件会报「Email sending service is not configured」。
 | `admin` | ✅ | 管理员邮箱，如 `admin@example.com` |
 | `password` | 仅首次初始化 | 首次初始化用的管理员密码，初始化完删掉此行并重新部署 |
 | `jwt_secret` | ✅ | 64 位十六进制随机串（`openssl rand -hex 32` 生成）；初始化口令 + 登录签名密钥 |

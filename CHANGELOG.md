@@ -6,6 +6,14 @@
 
 ---
 
+## v1.8 — 2026-12-10：接入第二个邮箱域名
+
+- 提交：（本文档随本次推送一起更新，提交 SHA 见推送记录）
+- `domain` 变量改为多域名数组，如 `["example.com", "mail.example.org"]`；设置接口返回的 `domainList` 会包含全部域名，批量创建的「邮箱后缀」下拉框随之出现多个选项，默认选中第一个。
+- 新域名收件：该域名需在 Cloudflare 启用 Email Routing、配好 MX 记录（`route1/2/3.mx.cloudflare.net`），并建 catch-all 规则指向 `cloud-mail` Worker（catch-all 走专用接口 `PUT /zones/{zone_id}/email/routing/rules/catch_all`，不要用普通规则接口改它）。
+- 验证：第二个域名收件实测通过（Gmail 发往新后缀邮箱，3 秒内到达，内容一致）；从新后缀发件暂不可用，见限制。
+- 限制：发件按发件人域名查 Brevo key，新域名需在 Brevo 单独做域名认证并在网页邮箱设置里录入该域名的 key 后才能发件，见 [Brevo 发信](../sending/brevo.md)。
+
 ## v1.7 — 2026-12-10：批量创建域名后缀下拉框
 
 - 提交：`ef464cd`（`feat: pick mailbox suffix in batch create dialog`）
