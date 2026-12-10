@@ -809,6 +809,12 @@ Authorization: &lt;secret&gt;</pre>
         <el-divider content-position="left">{{ $t('batchCodeLinkTitle') }}</el-divider>
         <el-input v-model="batchEmails" type="textarea" :rows="4"
                   :placeholder="$t('batchEmailsPlaceholder')"/>
+        <div style="margin: 10px 0; display: flex; align-items: center; gap: 8px">
+          <span style="font-size: 13px; color: #666">{{ $t('batchDomainLabel') }}</span>
+          <el-select v-model="batchDomain" size="small" style="width: 280px">
+            <el-option v-for="d in batchDomainOptions" :key="d" :label="d" :value="d"/>
+          </el-select>
+        </div>
         <div style="margin: 10px 0; display: flex; gap: 8px; flex-wrap: wrap">
           <el-button type="primary" size="small" :loading="batchRunning" @click="runBatchCodeLinks">
             {{ $t('batchRun') }}
@@ -1099,6 +1105,18 @@ const batchEmails = ref('')
 const batchResults = reactive([])
 const batchRunning = ref(false)
 const batchSuccessCount = computed(() => batchResults.filter(r => r.link).length)
+// Suffix picked for bare usernames in the batch box. domainList entries carry
+// a leading '@' (e.g. '@example.com'), so options are normalised here.
+const batchDomain = ref('')
+const batchDomainOptions = computed(() => {
+  const list = (settingStore.domainList || []).map(d => (d || '').trim().replace(/^@+/, '').toLowerCase()).filter(Boolean)
+  return [...new Set(list)]
+})
+function defaultBatchDomain() {
+  if (!batchDomain.value || !batchDomainOptions.value.includes(batchDomain.value)) {
+    batchDomain.value = batchDomainOptions.value[0] || ''
+  }
+}
 const settingStore = useSettingStore();
 const uiStore = useUiStore();
 const {settings: setting} = storeToRefs(settingStore);
@@ -1806,6 +1824,7 @@ function openBrevoList() {
 
 function openCodeLink() {
   codeLinkShow.value = true
+  defaultBatchDomain()
   loadCodeLinkMailboxes()
 }
 
@@ -1898,9 +1917,11 @@ async function runBatchCodeLinks() {
     ElMessage({message: t('batchEmpty'), type: 'warning', plain: true})
     return
   }
-  // domainList[0] 自带前导 @（注册页就是拿它当 suffix 直接拼在用户名后），
-  // 这里先去掉开头的 @ 再补一个，避免出现 testlink1@@域名这样的双 @ 地址。
-  const rawDomain = (settingStore.domainList && settingStore.domainList[0]) || ''
+  // Bare usernames get the suffix picked in the dropdown (defaults to the
+  // first bound domain). A full address is used as-is, unaffected by the pick.
+  // domainList entries carry a leading '@', so strip it before appending to
+  // avoid a double-@ address like testlink1@@domain.
+  const rawDomain = batchDomain.value || batchDomainOptions.value[0] || ''
   const domain = rawDomain.trim().replace(/^@+/, '').toLowerCase()
   const seen = new Set()
   const emails = []
