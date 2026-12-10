@@ -1898,12 +1898,20 @@ async function runBatchCodeLinks() {
     ElMessage({message: t('batchEmpty'), type: 'warning', plain: true})
     return
   }
-  const domain = (settingStore.domainList && settingStore.domainList[0]) || ''
+  // domainList[0] 自带前导 @（注册页就是拿它当 suffix 直接拼在用户名后），
+  // 这里先去掉开头的 @ 再补一个，避免出现 testlink1@@域名这样的双 @ 地址。
+  const rawDomain = (settingStore.domainList && settingStore.domainList[0]) || ''
+  const domain = rawDomain.trim().replace(/^@+/, '').toLowerCase()
   const seen = new Set()
   const emails = []
   const skipped = []
   for (const line of rawLines) {
-    let email = line.toLowerCase()
+    // 容错：去掉所有空白、行首行尾多余的 @、连续多个 @ 合并成一个。
+    let email = line.toLowerCase().replace(/\s+/g, '').replace(/^@+/, '').replace(/@+$/, '').replace(/@{2,}/g, '@')
+    if (!email) {
+      skipped.push({email: line, link: '', status: 'failed', error: t('batchFailed')})
+      continue
+    }
     if (!email.includes('@')) {
       if (!domain) {
         skipped.push({email: line, link: '', status: 'failed', error: t('batchNoDomain')})

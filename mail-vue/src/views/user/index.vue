@@ -583,7 +583,12 @@ function deleteAccount(account) {
     type: 'warning'
   }).then(() => {
     userDeleteAccount(account.accountId).then(() => {
+      // 先从本地列表去掉，删除后立即消失；再重拉一次对齐分页总数。
+      const index = accountList.findIndex(item => item.accountId === account.accountId)
+      if (index !== -1) accountList.splice(index, 1)
       getAccountList()
+      // 用户列表里的「邮箱数量」也要一起刷新，否则还显示删除前的数字。
+      getUserList(false)
       ElMessage({
         message: t('delSuccessMsg'),
         type: "success",

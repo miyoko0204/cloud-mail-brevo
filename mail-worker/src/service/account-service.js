@@ -192,6 +192,12 @@ const accountService = {
 
 	async physicsDeleteByUserIds(c, userIds) {
 		await emailService.physicsDeleteUserIds(c, userIds);
+		// Also drop shareable code links of the deleted mailboxes, otherwise
+		// orphaned code_link rows linger after the mailbox is gone.
+		const rows = await orm(c).select({ email: account.email }).from(account).where(inArray(account.userId, userIds));
+		for (const r of rows) {
+			await c.env.db.prepare(`DELETE FROM code_link WHERE mailbox = ?`).bind(r.email).run();
+		}
 		await orm(c).delete(account).where(inArray(account.userId,userIds)).run();
 	},
 
@@ -257,6 +263,12 @@ const accountService = {
 	async physicsDelete(c, params) {
 		const { accountId } = params
 		await emailService.physicsDeleteByAccountId(c, accountId)
+		// Also drop the mailbox's shareable code link, otherwise an orphaned
+		// code_link row lingers after the mailbox is gone.
+		const row = await orm(c).select({ email: account.email }).from(account).where(eq(account.accountId, accountId)).get();
+		if (row) {
+			await c.env.db.prepare(`DELETE FROM code_link WHERE mailbox = ?`).bind(row.email).run();
+		}
 		await orm(c).delete(account).where(eq(account.accountId, accountId)).run();
 	},
 
