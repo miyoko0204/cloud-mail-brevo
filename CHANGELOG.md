@@ -6,6 +6,13 @@
 
 ---
 
+## v2.0 — 2026-12-17：一次接入五个邮箱域名
+
+- `domain` 变量扩到 7 个域名；每个新域名在 Cloudflare 加 MX（`route1/2/3.mx.cloudflare.net`）+ SPF TXT，并用 catch-all 专用接口指向 `cloud-mail` Worker。Token 无 Email Routing 开启权限时，手动加 MX/SPF + PUT catch-all 同样生效，收信实测五域名全部到达。
+- 发件：同一把 Brevo key 给每个新域名各录一条（设置接口合并写入并刷新 KV 缓存；直接改 D1 不刷新 KV 会报 `Email sending service is not configured`）。五域名外发均被 Brevo 接受。
+- 注意：新域名尚未在 Brevo 面板做域名认证（DKIM），发件走 Brevo 默认签名，可能进垃圾箱；认证需在 Brevo 面板逐个添加域名并加 4 条 DNS 记录。
+- 验证：五域名各建测试邮箱，入站邮件全部到达，出站均被接受，测试邮箱已清理；同域名网站路由不受邮箱记录影响。
+
 ## v1.9 — 2026-12-10：第二个域名发件接通
 
 - 提交：`8f178b0a`（`docs: second domain sending (multi-domain Brevo note + CHANGELOG v1.9)`）
